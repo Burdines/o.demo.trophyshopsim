@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TROPHY SHOP SIMULATOR - 8x8 PRE Engine</title>
+<style>
+  body { 
+    background:#111; 
+    margin:0; 
+    overflow:hidden; 
+    font-family:monospace; 
+  }
+  pre { 
+    margin:0; 
+    padding:10px; 
+    line-height:1; 
+    letter-spacing:0; 
+    font-size:16px; 
+    background:#000; 
+    white-space:pre; 
+    color:#fff;
+  }
+  #hud { 
+    position:absolute; 
+    top:15px; 
+    left:15px; 
+    color:#ff0; 
+    font-size:18px; 
+    pointer-events:none; 
+    text-shadow:2px 2px 4px #000; 
+  }
+  #message { 
+    position:absolute; 
+    bottom:20px; 
+    left:50%; 
+    transform:translateX(-50%); 
+    color:#0f0; 
+    font-size:20px; 
+    pointer-events:none; 
+    text-shadow:0 0 10px #0f0; 
+  }
+</style>
+</head>
+<body>
+
+<pre id="screen"></pre>
+<div id="hud">CASH: $<span id="cash">250</span> TROPHIES SOLD: <span id="sold">0</span></div>
+<div id="message">Welcome to the Trophy Shop — click to sell!</div>
+
+<script>
+// =============== TROPHY SHOP SIMULATOR - Same 8x8 PRE Engine ===============
+
+const W = 80;
+const H = 50;
+const screen = document.getElementById('screen');
+const cashEl = document.getElementById('cash');
+const soldEl = document.getElementById('sold');
+const msgEl = document.getElementById('message');
+
+let cash = 250;
+let sold = 0;
+let time = 0;
+
+let player = { x: 8, y: 8, angle: 0 }; // customer view
+
+// Simple shop layout
+const map = [
+"########################################",
+"#......................................#",
+"#..####..............####..............#",
+"#..#  #..............#  #..............#",
+"#..####..............####..............#",
+"#......................................#",
+"#..............T..............T........#",
+"#......................................#",
+"#..####..............####..............#",
+"#..#  #..............#  #..............#",
+"#..####..............####..............#",
+"#......................................#",
+"########################################"
+];
+
+let trophies = [  // positions of trophies on shelves
+  {x: 15, y: 6, type: "gold", price: 85, sold: false},
+  {x: 25, y: 6, type: "silver", price: 45, sold: false},
+  {x: 35, y: 6, type: "bronze", price: 25, sold: false},
+  {x: 45, y: 6, type: "gold", price: 95, sold: false},
+  {x: 55, y: 6, type: "silver", price: 55, sold: false}
+];
+
+let keys = {};
+let lastClick = 0;
+
+document.addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
+document.addEventListener('keyup',   e => keys[e.key.toLowerCase()] = false);
+
+document.addEventListener('mousemove', e => {
+  player.angle += e.movementX * 0.003;
+});
+
+document.addEventListener('click', () => sellTrophy());
+
+function isWall(x, y) {
+  const mx = Math.floor(x);
+  const my = Math.floor(y);
+  return map[my] && map[my][mx] === '#';
+}
+
+function castRay(angle) {
+  let x = player.x, y = player.y;
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  for (let d = 0; d < 35; d += 0.04) {
+    x += dx * 0.04;
+    y += dy * 0.04;
+    const mx = Math.floor(x);
+    const my = Math.floor(y);
+
+    if (map[my] && map[my][mx] === '#') {
+      return {dist: d, hit: '#', shade: Math.max(60, 255 - d*8)};
+    }
+
+    for (let i = 0; i < trophies.length; i++) {
+      const t = trophies[i];
+      if (!t.sold && Math.hypot(t.x - x, t.y - y) < 0.5) {
+        return {dist: d, hit: 'T', shade: Math.max(60, 255 - d*8), trophyIndex: i};
+      }
+    }
+  }
+  return {dist: 35, hit: ' ', shade: 40};
+}
+
+function sellTrophy() {
+  if (Date.now() - lastClick < 300) return;
+  lastClick = Date.now();
+
+  const r = castRay(player.angle);
+  if (r.hit === 'T' && r.trophyIndex !== undefined) {
+    const t = trophies[r.trophyIndex];
+    if (!t.sold) {
+      t.sold = true;
+      cash += t.price;
+      sold++;
+      cashEl.textContent = cash;
+      soldEl.textContent = sold;
+      msgEl.textContent = `SOLD ${t.type.toUpperCase()} TROPHY +$${t.price}!`;
+      setTimeout(() => msgEl.textContent = "Click on trophies to sell", 1600);
+    }
+  }
+}
+
+function render() {
+  time += 0.1;
+  let html = '';
+
+  for (let sy = 0; sy < H; sy++) {
+    let row = '';
+    for (let sx = 0; sx < W; sx++) {
+      const rayAngle = player.angle + (sx - W/2) * 0.04;
+      const r = castRay(rayAngle);
+
+      const wallH = Math.floor(H * 1.15 / (r.dist + 0.001));
+      const start = Math.floor((H - wallH) / 2);
+
+      let char = ' ';
+      let color = '#222';
+
+      if (sy < start) {
+        char = ' ';
+        color = '#1a1a2a'; // ceiling
+      } else if (sy > start + wallH) {
+        char = '▒';
+        color = '#3a2a1a'; // floor
+      } else {
+        if (r.hit === 'T') {
+          const t = trophies[r.trophyIndex];
+          const size = Math.max(2, Math.floor(14 / (r.dist + 0.5)));
+          char = t.type === "gold" ? '★' : (t.type === "silver" ? '◆' : '⬡');
+          color = t.type === "gold" ? '#ffd700' : (t.type === "silver" ? '#c0c0c0' : '#cd7f32');
+          row += `<span style="color:${color}">${char.repeat(size)}</span>`;
+          continue;
+        } 
+        else if (r.hit === '#') {
+          const shade = r.shade / 255;
+          char = '█';
+          const rVal = Math.floor(110 * shade);
+          const gVal = Math.floor(85 * shade);
+          const bVal = Math.floor(55 * shade);
+          color = `rgb(${rVal},${gVal},${bVal})`;
+        } 
+        else {
+          char = ' ';
+          color = '#111';
+        }
+      }
+      row += `<span style="color:${color}">${char}</span>`;
+    }
+    html += row + '\n';
+  }
+  screen.innerHTML = html;
+}
+
+function update() {
+  const speed = 0.085;
+
+  if (keys['arrowleft'] || keys['a']) player.angle -= 0.055;
+  if (keys['arrowright'] || keys['d']) player.angle += 0.055;
+
+  let dx = Math.cos(player.angle) * speed;
+  let dy = Math.sin(player.angle) * speed;
+
+  if (keys['arrowup'] || keys['w']) {
+    if (!isWall(player.x + dx, player.y)) player.x += dx;
+    if (!isWall(player.x, player.y + dy)) player.y += dy;
+  }
+  if (keys['arrowdown'] || keys['s']) {
+    if (!isWall(player.x - dx, player.y)) player.x -= dx;
+    if (!isWall(player.x, player.y - dy)) player.y -= dy;
+  }
+
+  render();
+}
+
+setInterval(update, 1000/35);
+
+render();
+
+console.log("%cTROPHY SHOP SIMULATOR loaded.\nWASD / Arrows = move around the shop\nMouse = look around\nLeft click on trophies to sell them\nMake that cash!", "color:#ff0; font-family:monospace");
+
+</script>
+</body>
+</html>
